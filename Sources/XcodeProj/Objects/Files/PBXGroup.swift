@@ -251,4 +251,77 @@ public extension PBXGroup {
         }
         return fileReference
     }
+  
+    /// Adds a synchronized group at the give path to the project or returns existing file and its reference.
+    ///
+    /// - Parameters:
+    ///   - filePath: path to the folder.
+    ///   - sourceTree: file sourceTree, default is `.group`.
+    ///   - sourceRoot: path to project's source root.
+    ///   - override: flag to enable overriding of existing file references, default is `true`.
+    ///   - validatePresence: flag to validate the existence of the file in the file system, default is `true`.
+    /// - Returns: new or existing file and its reference.
+    @discardableResult
+    func addFileSystemSynchronizedRootGroup(
+        at filePath: Path,
+        sourceTree: PBXSourceTree = .group,
+        sourceRoot: Path,
+        override: Bool = true,
+        validatePresence: Bool = true,
+        explicitFileTypes: [String: String] = [:],
+        exceptions: [PBXFileSystemSynchronizedExceptionSet] = [],
+        explicitFolders: [String] = []
+    ) throws -> PBXFileSystemSynchronizedRootGroup {
+        let projectObjects = try objects()
+        if validatePresence, !filePath.exists {
+            throw XcodeprojEditingError.unexistingFile(filePath)
+        }
+        let groupPath = try fullPath(sourceRoot: sourceRoot)
+
+        if override, let existingFileReference = try projectObjects.fileSystemSynchronizedRootGroups.first(where: {
+            // Optimization: compare lastComponent before fullPath compare
+            guard let fileRefPath = $0.value.path else {
+                return try filePath == $0.value.fullPath(sourceRoot: sourceRoot)
+            }
+            let fileRefLastPathComponent = fileRefPath.split(separator: "/").last!
+            if filePath.lastComponent == fileRefLastPathComponent {
+                return try filePath == $0.value.fullPath(sourceRoot: sourceRoot)
+            }
+            return false
+        }) {
+            if !childrenReferences.contains(existingFileReference.key) {
+                existingFileReference.value.path = groupPath.flatMap { filePath.relative(to: $0) }?.string
+                childrenReferences.append(existingFileReference.key)
+            }
+            return existingFileReference.value
+        }
+
+        let path: String? = switch sourceTree {
+        case .group:
+            groupPath.map { filePath.relative(to: $0) }?.string
+        case .sourceRoot:
+            filePath.relative(to: sourceRoot).string
+        case .absolute,
+             .sdkRoot,
+             .developerDir:
+            filePath.string
+        default:
+            nil
+        }
+   
+      let fileReference = PBXFileSystemSynchronizedRootGroup(
+        sourceTree: sourceTree,
+        path: path,
+        name: filePath.lastComponent,
+        explicitFileTypes: explicitFileTypes,
+        exceptions: exceptions,
+        explicitFolders: explicitFolders
+      )
+        projectObjects.add(object: fileReference)
+        fileReference.parent = self
+        if !childrenReferences.contains(fileReference.reference) {
+            childrenReferences.append(fileReference.reference)
+        }
+        return fileReference
+    }
 }
