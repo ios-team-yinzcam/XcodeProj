@@ -29,6 +29,27 @@ final class PBXGroupTests: XCTestCase {
         XCTAssertNotNil(file?.parent)
     }
 
+    func test_addFileSystemSynchronizedRootGroup_assignParent() throws {
+        let sourceRoot = Path("/")
+        let project = makeEmptyPBXProj()
+        let group = PBXGroup(children: [],
+                             sourceTree: .group,
+                             name: "group")
+        project.add(object: group)
+        let pbxProject = PBXProject(name: "ProjectName",
+                                    buildConfigurationList: XCConfigurationList(),
+                                    compatibilityVersion: "0",
+                                    preferredProjectObjectVersion: nil,
+                                    minimizedProjectReferenceProxies: nil,
+                                    mainGroup: group)
+        project.add(object: pbxProject)
+
+        let folderPath = try Path.uniqueTemporary() + "folder"
+        try FileManager.default.createDirectory(atPath: folderPath.string, withIntermediateDirectories: true)
+        let groupRef = try? group.addFileSystemSynchronizedRootGroup(at: folderPath, sourceRoot: sourceRoot)
+        XCTAssertNotNil(groupRef?.parent)
+    }
+
     func test_addGroup_assignParent() {
         let project = makeEmptyPBXProj()
         let group = PBXGroup(children: [],
@@ -107,7 +128,7 @@ final class PBXGroupTests: XCTestCase {
         XCTAssertNotNil(group.children.first?.parent)
     }
 
-    func test_addNotExistingFileWithoutValidatinPresence_throws() {
+    func test_addNotExistingFileWithoutValidatingPresence_throws() {
         do {
             let sourceRoot = Path("/")
             let project = makeEmptyPBXProj()
@@ -131,7 +152,31 @@ final class PBXGroupTests: XCTestCase {
         }
     }
 
-    func test_addNotExistingFileValidatinPresence_assignsParent() throws {
+    func test_addNotExistingFileSystemSynchronizedRootGroupWithoutValidatingPresence_throws() {
+        do {
+            let sourceRoot = Path("/")
+            let project = makeEmptyPBXProj()
+            let group = PBXGroup(children: [],
+                                 sourceTree: .group,
+                                 name: "group")
+            project.add(object: group)
+            let folderPath = try Path.uniqueTemporary() + "folder"
+
+            // ensure it doesnt exist
+            let fileManager = FileManager.default
+            if fileManager.fileExists(atPath: folderPath.string) {
+                try FileManager.default.removeItem(atPath: folderPath.string)
+            }
+            try group.addFileSystemSynchronizedRootGroup(at: folderPath, sourceRoot: sourceRoot)
+            XCTFail("Should throw XcodeprojEditingError.unexistingFile")
+        } catch XcodeprojEditingError.unexistingFile {
+            XCTAssertTrue(true)
+        } catch {
+            XCTFail("Should throw XcodeprojEditingError.unexistingFile but throws \(error)")
+        }
+    }
+
+    func test_addNotExistingFileValidatingPresence_assignsParent() throws {
         let sourceRoot = Path("/")
         let project = makeEmptyPBXProj()
         let group = PBXGroup(children: [],
@@ -155,6 +200,34 @@ final class PBXGroupTests: XCTestCase {
         }
         let file = try? group.addFile(at: filePath, sourceRoot: sourceRoot, validatePresence: false)
         XCTAssertNotNil(file?.parent)
+    }
+
+    func test_addNotExistingFileSystemSynchronizedRootGroupValidatingPresence_assignsParent() throws {
+        let sourceRoot = Path("/")
+        let project = makeEmptyPBXProj()
+        let group = PBXGroup(children: [],
+                             sourceTree: .group,
+                             name: "group")
+        project.add(object: group)
+        let pbxProject = PBXProject(name: "ProjectName",
+                                    buildConfigurationList: XCConfigurationList(),
+                                    compatibilityVersion: "0",
+                                    preferredProjectObjectVersion: nil,
+                                    minimizedProjectReferenceProxies: nil,
+                                    mainGroup: group)
+        project.add(object: pbxProject)
+
+        let folderPath = try Path.uniqueTemporary() + "folder"
+
+        // ensure it doesnt exist
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: folderPath.string) {
+            try FileManager.default.removeItem(atPath: folderPath.string)
+        }
+        let groupRef = try? group.addFileSystemSynchronizedRootGroup(at: folderPath,
+                                                                     sourceRoot: sourceRoot,
+                                                                     validatePresence: false)
+        XCTAssertNotNil(groupRef?.parent)
     }
 
     func test_addFileWithSDKRootSourceTreePath_pathIsTheSameAsAdded() throws {
@@ -182,6 +255,31 @@ final class PBXGroupTests: XCTestCase {
         XCTAssertEqual(file!.sourceTree, .sdkRoot)
     }
 
+    func test_addFileSystemSynchronizedRootGroupWithSDKRootSourceTreePath_pathIsTheSameAsAdded() throws {
+        let sourceRoot = Path("/")
+        let project = makeEmptyPBXProj()
+        let group = PBXGroup(children: [],
+                             sourceTree: .group,
+                             name: "group")
+        project.add(object: group)
+        let pbxProject = PBXProject(name: "ProjectName",
+                                    buildConfigurationList: XCConfigurationList(),
+                                    compatibilityVersion: "0",
+                                    preferredProjectObjectVersion: nil,
+                                    minimizedProjectReferenceProxies: nil,
+                                    mainGroup: group)
+        project.add(object: pbxProject)
+
+        let folderPath = Path("usr/lib/synchronized")
+        let groupRef = try? group.addFileSystemSynchronizedRootGroup(at: folderPath,
+                                                                     sourceTree: .sdkRoot,
+                                                                     sourceRoot: sourceRoot,
+                                                                     validatePresence: false)
+
+        XCTAssertEqual(groupRef!.path!, folderPath.description)
+        XCTAssertEqual(groupRef!.sourceTree, .sdkRoot)
+    }
+
     func test_addFileWithDeveloperDirSourceTreePath_pathIsTheSameAsAdded() throws {
         let sourceRoot = Path("/")
         let project = makeEmptyPBXProj()
@@ -206,6 +304,53 @@ final class PBXGroupTests: XCTestCase {
         XCTAssertEqual(file!.path!, filePath.description)
         XCTAssertEqual(file!.sourceTree, .developerDir)
     }
+
+    func test_addFileSystemSynchronizedRootGroupWithDeveloperDirSourceTreePath_pathIsTheSameAsAdded() throws {
+        let sourceRoot = Path("/")
+        let project = makeEmptyPBXProj()
+        let group = PBXGroup(children: [],
+                             sourceTree: .group,
+                             name: "group")
+        project.add(object: group)
+        let pbxProject = PBXProject(name: "ProjectName",
+                                    buildConfigurationList: XCConfigurationList(),
+                                    compatibilityVersion: "0",
+                                    preferredProjectObjectVersion: nil,
+                                    minimizedProjectReferenceProxies: nil,
+                                    mainGroup: group)
+        project.add(object: pbxProject)
+
+        let folderPath = Path("Platforms/MacOSX.platform/Developer/SDKs/MacOSX10.15.sdk/usr/lib/synchronized")
+        let groupRef = try? group.addFileSystemSynchronizedRootGroup(at: folderPath,
+                                                                     sourceTree: .developerDir,
+                                                                     sourceRoot: sourceRoot,
+                                                                     validatePresence: false)
+
+        XCTAssertEqual(groupRef!.path!, folderPath.description)
+        XCTAssertEqual(groupRef!.sourceTree, .developerDir)
+    }
+  
+  func test_addFileSystemSynchronizedRootGroup_overridingExisting() throws {
+    let sourceRoot = Path("/")
+    let project = makeEmptyPBXProj()
+    let group = PBXGroup(children: [],
+                         sourceTree: .group,
+                         name: "group")
+    project.add(object: group)
+    let pbxProject = PBXProject(name: "ProjectName",
+                                buildConfigurationList: XCConfigurationList(),
+                                compatibilityVersion: "0",
+                                preferredProjectObjectVersion: nil,
+                                minimizedProjectReferenceProxies: nil,
+                                mainGroup: group)
+    project.add(object: pbxProject)
+
+    let folderPath = try Path.uniqueTemporary() + "folder"
+    try FileManager.default.createDirectory(atPath: folderPath.string, withIntermediateDirectories: true)
+    let groupRef = try group.addFileSystemSynchronizedRootGroup(at: folderPath, sourceRoot: sourceRoot)
+    let newGroupRef = try group.addFileSystemSynchronizedRootGroup(at: folderPath, sourceRoot: sourceRoot)
+  }
+
 
     private func makeEmptyPBXProj() -> PBXProj {
         PBXProj(

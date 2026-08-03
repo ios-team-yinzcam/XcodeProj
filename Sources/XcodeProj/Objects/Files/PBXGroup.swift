@@ -221,15 +221,15 @@ public extension PBXGroup {
         }
     }
   
-    /// Adds a synchronized group at the give path to the project or returns existing file and its reference.
+    /// Adds a synchronized group at the give path to the project or returns existing synchronized group and its reference.
     ///
     /// - Parameters:
     ///   - filePath: path to the folder.
     ///   - sourceTree: file sourceTree, default is `.group`.
     ///   - sourceRoot: path to project's source root.
-    ///   - override: flag to enable overriding of existing file references, default is `true`.
+    ///   - override: flag to enable overriding of existing synchronized groups, default is `true`.
     ///   - validatePresence: flag to validate the existence of the file in the file system, default is `true`.
-    /// - Returns: new or existing file and its reference.
+    /// - Returns: new or existing synchronized group and its reference.
     @discardableResult
     func addFileSystemSynchronizedRootGroup(
         at filePath: Path,
